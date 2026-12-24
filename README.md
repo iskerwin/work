@@ -2,7 +2,7 @@
 
 一个面向个人的工作 Skill。用自然语言处理文档、资料、项目和票据。
 
-将仓库放入 ~/Developer/work，在本机 Skill 目录注册 SKILL.md。按需读取 references。templates/catalog.toml 是分类和旧名词表；实际文档与专用工具由本机提供。examples 只含虚构示例。真实公司资料、项目映射和日志放在仓库外。需要 Python 3.11 或更高版本，标准库即可。
+将仓库放入 ~/Developer/work，在本机 Skill 目录注册 SKILL.md。按需读取 references。templates/catalog.toml 是分类和旧名词表；实际文档与专用工具由本机提供。examples 只含虚构示例。真实公司资料、项目映射和日志放在仓库外。需要 Python 3.12 或更高版本，标准库即可。
 
 - 用 Zed 或 Vim 打开 ~/.config/work/settings.toml、companies/<id>.toml 和 projects.toml。项目字段为 id、company、folder、pm、site、confirmed。folder 相对 Work，pm 和 site 相对实际笔记库。未核实的映射留空且 confirmed 为 false。
 - 在仓库内执行 uv run --no-project tools/core.py，检查配置和命名预览。工具不会改业务文件。
