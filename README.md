@@ -13,7 +13,7 @@
 
 ## 安装与隐私边界
 
-公开目录只提供 Skill、通用规则、分类、检查模块、测试和空白示例。文档生成、知识库、票据等专用程序和母版需由本机提供，未配置时只读。无需添加工作命令。
+公开目录只提供 Skill、通用规则、分类、检查模块、测试和空白示例。母版和业务数据由本机提供。按任务直接核对原件，缺少必要数据时保留待确认项。无需添加工作命令。
 
 1. 将 examples/settings.toml 复制到 ~/.config/work/settings.toml，设置实际资料和笔记根目录。
 2. 将 examples/company.toml 复制到 ~/.config/work/companies/demo.toml，按公司更换文件名和 id。将 examples/projects.toml 复制到 ~/.config/work/projects.toml。以上均为 UTF-8 纯文本，使用 Zed 或 Vim 编辑，私有目录和文件分别设为 700、600。
@@ -26,4 +26,4 @@
 
 ## 本机运行
 
-本机可将内部程序放在 local/engines 下，按各自的锁文件恢复依赖。仅由 Skill 调用。该目录由 Git 忽略，需另行私密备份。公开包用经过检查的提交导出，禁止压缩整个工作目录。资料索引按操作刷新，无需常驻进程。
+本机只保留可选的保险库程序 local/engines/vault，通过 ~/.config/work/bin/vault 按需调用。日常业务按规则、母版和原件办理。该目录由 Git 忽略，需另行私密备份。公开包用经过检查的提交导出，禁止压缩整个工作目录。资料索引按操作刷新，无需常驻进程。
