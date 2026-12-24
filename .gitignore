@@ -27,6 +27,8 @@ local/
 !/tools/bridge.py
 !/tools/content.py
 !/tools/core.py
+!/tools/inventory.py
+!/tests/test_inventory.py
 !/tools/pilot.py
 !/tools/review.py
 !/tests/test_bridge.py

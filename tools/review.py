@@ -37,9 +37,9 @@ def report(rows):
             state[i]=[r['task'],'待确认',0,False]
             if 'lookup_ms' in r:
                 times.append(r['lookup_ms'])
-                if 'selected_wrong' in r:
-                    stats['选择样本']+=1
-                    stats['选错']+=int(r['selected_wrong'])
+            if 'selected_wrong' in r:
+                stats['选择样本']+=1
+                stats['选错']+=int(r['selected_wrong'])
             for k,v in r.get('checks',{}).items():
                 if v!='不适用':
                     seen[k]+=1
@@ -51,7 +51,6 @@ def report(rows):
         if kind in ['认可','撤回']:s[1]=kind
         stats[kind]+=1
         stats['必要确认']+=r.get('confirmations',0)
-        if kind=='纠错':stats['纠错·'+r.get('correction','其他')]+=1
         stats['额外追问']+=r.get('questions',0)
         if kind in ['事故','纠错']:stats[kind+'·'+r.get('correction','其他')]+=1
     stats['待确认']=sum(s[1]=='待确认' for s in state.values())

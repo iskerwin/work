@@ -23,3 +23,7 @@
 ## 验收
 
 在本机仓库使用 git config core.hooksPath .githooks 启用提交前检查。检查程序核对暂存文件、示例配置及常见私有信息格式，不能替代人工审查。使用 uv sync --frozen 和 uv run --frozen python -m unittest discover -s tests 复测。历史记录、实际配置、母版和本机内部程序均不随包发布。
+
+## 本机运行
+
+本机可将内部程序放在 local/engines 下，按各自的锁文件恢复依赖。仅由 Skill 调用。该目录由 Git 忽略，需另行私密备份。公开包用经过检查的提交导出，禁止压缩整个工作目录。资料索引按操作刷新，无需常驻进程。
