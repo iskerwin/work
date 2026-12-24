@@ -1,0 +1,10 @@
+# 空白映射。添加项目时删除下一行并按注释填写。无需建立空的进度项目。
+project = []
+
+# [[project]]
+# id = "demo-1"
+# company = "demo"
+# folder = "示例公司/01_客户项目/示例市_展示中心"
+# pm = ""
+# site = ""
+# confirmed = false

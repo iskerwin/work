@@ -1,0 +1,10 @@
+[company]
+id = "demo"
+display_name = "示例科技"
+[invoice]
+title = ""
+tax_id = ""
+address = ""
+phone = ""
+bank = ""
+account = ""

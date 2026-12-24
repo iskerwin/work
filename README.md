@@ -1,0 +1,25 @@
+# Work
+
+一个面向个人的工作 Skill。用自然语言处理文档、资料、项目和票据。
+
+将仓库放入 ~/Developer/work，在本机 Skill 目录注册 SKILL.md。按需读取 references。templates/catalog.toml 是分类和旧名词表；实际文档与专用工具由本机提供。examples 只含虚构示例。真实公司资料、项目映射和日志放在仓库外。需要 Python 3.11 或更高版本，标准库即可。
+
+- 用 Zed 或 Vim 打开 ~/.config/work/settings.toml、companies/<id>.toml 和 projects.toml。项目字段为 id、company、folder、pm、site、confirmed。folder 相对 Work，pm 和 site 相对实际笔记库。未核实的映射留空且 confirmed 为 false。
+- 在仓库内执行 uv run --no-project tools/core.py，检查配置和命名预览。工具不会改业务文件。
+- 在已有 log.jsonl 的工作区执行 uv run --no-project ~/Developer/work/tools/review.py 查看复盘。
+- 在仓库内执行 uv run --no-project python -m unittest discover -s tests。不要提交真实模板、日志、客户资料或个人配置。
+
+检查工具只做预览。已验收目录按现有规则维护。正式迁移需先确认项目身份、写入来源、关联文件、恢复清单和外部工具兼容性。关闭自动调度后按需检查引用。
+
+## 安装与隐私边界
+
+公开目录只提供 Skill、通用规则、分类、检查模块、测试和空白示例。文档生成、知识库、票据等专用程序和母版需由本机提供，未配置时只读。无需添加工作命令。
+
+1. 将 examples/settings.toml 复制到 ~/.config/work/settings.toml，设置实际资料和笔记根目录。
+2. 将 examples/company.toml 复制到 ~/.config/work/companies/demo.toml，按公司更换文件名和 id。将 examples/projects.toml 复制到 ~/.config/work/projects.toml。以上均为 UTF-8 纯文本，使用 Zed 或 Vim 编辑，私有目录和文件分别设为 700、600。
+3. 本机索引放在 ~/.local/state/work，模板入口放在 ~/.local/share/work/模板库。业务数据、配置和恢复备份都不放在仓库内。
+4. 对外发布前按公开文件清单逐项核对，不包含 Git 历史、本机路径、凭据、合同号、开票资料、业务样本或符号链接。新文件需先审阅，再显式加入 .gitignore 的公开清单。
+
+## 验收
+
+在本机仓库使用 git config core.hooksPath .githooks 启用提交前检查。检查程序核对暂存文件、示例配置及常见私有信息格式，不能替代人工审查。使用 uv sync --frozen 和 uv run --frozen python -m unittest discover -s tests 复测。历史记录、实际配置、母版和本机内部程序均不随包发布。

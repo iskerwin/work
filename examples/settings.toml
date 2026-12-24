@@ -1,0 +1,4 @@
+migration = "preview"
+work_root = "~/Documents/Work"
+obsidian_root = "~/Documents/Obsidian"
+workbuddy_enabled = false
