@@ -45,3 +45,6 @@ local/
 !/pyproject.toml
 !/uv.lock
 !/.python-version
+!/tools/checks.py
+!/tools/quote.py
+!/tests/test_checks.py

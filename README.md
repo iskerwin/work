@@ -27,3 +27,6 @@
 ## 本机运行
 
 本机只保留可选的保险库程序 local/engines/vault，通过 ~/.config/work/bin/vault 按需调用。日常业务按规则、母版和原件办理。该目录由 Git 忽略，需另行私密备份。公开包用经过检查的提交导出，禁止压缩整个工作目录。资料索引按操作刷新，无需常驻进程。
+## 本机模板登记
+
+由管理员核对模板来源和范围后使用 tools.checks.templates 只读列出本机条目。逐项审阅后把结果按 TOML 的 [[template]] 数组存入 ~/.config/work/templates.toml，权限 600。每条保留 kind、company、version、preview、path 和 sha256。公司版使用本机公司模板目录的当前版本登记。更换模板先核差异和授权，备份原登记，只更新确认过的条目。日常选择不会自动修改指纹。登记、真实母版和核算结果一律不放入公开包。
