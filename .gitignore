@@ -19,6 +19,7 @@ local/
 !/examples/company.toml
 !/examples/projects.toml
 !/examples/settings.toml
+!/references/devices.md
 !/references/documents.md
 !/references/files.md
 !/references/operations.md
