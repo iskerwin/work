@@ -34,7 +34,7 @@ def report(rows):
         i=r['id'];kind=r['event']
         if kind=='交付':
             if i in state:raise ValueError
-            state[i]=[r['task'],'待确认',0,False]
+            state[i]=[r['task'],'待确认',0,False,'失败' in r.get('checks',{}).values()]
             if 'lookup_ms' in r:
                 times.append(r['lookup_ms'])
             if 'selected_wrong' in r:
@@ -55,7 +55,7 @@ def report(rows):
         if kind in ['事故','纠错']:stats[kind+'·'+r.get('correction','其他')]+=1
     stats['待确认']=sum(s[1]=='待确认' for s in state.values())
     settled=[s for s in state.values() if s[1]=='认可' and not s[3]]
-    stats['首次通过']=f"{sum(s[2]==0 for s in settled)}/{len(settled)}" if settled else '暂无可判断样本'
+    stats['首次通过']=f"{sum(s[2]==0 and not s[4] for s in settled)}/{len(settled)}" if settled else '暂无可判断样本'
     for k,n in seen.items():
         stats[k+'适用']=n
         stats[k+'通过率']=f"{stats[k+'通过']}/{n}"

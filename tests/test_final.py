@@ -22,6 +22,11 @@ class Delivery(unittest.TestCase):
         with self.assertRaises(ValueError):
             event(dict(task="合同", event="交付", selected_wrong="客户"))
 
+    def test_failed_check_is_not_first_pass(self):
+        for status, want in [("失败", "0/1"), ("通过", "1/1")]:
+            row = event(dict(task="文档", event="交付", checks={"模板": status}))
+            self.assertEqual(report([row, dict(row, event="认可")])["首次通过"], want)
+
     def test_reject_private_examples(self):
         self.assertFalse(allowed("examples/projects.toml", 'project=[{id="demo"}]'))
         self.assertFalse(allowed("examples/company.toml", '[invoice]\naccount="sample"'))
