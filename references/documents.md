@@ -7,7 +7,7 @@
 
 ## 用 Word、Excel 打开文件
 
-- 需要 Word 或 Excel 打开、重算、另存或导出 PDF 时，先在 ~/Library/Group Containers/UBF8T346G9.Office/work 下用 mktemp -d 建任务子文件夹，把副本复制进去，另存和导出也写在这里。Office 读写此处不弹授权窗口。禁止让 Office 直接打开 $TMPDIR、/tmp、iCloud 或微信目录里的文件，这些位置会反复要求授权。
+- 需要 Word 或 Excel 打开、重算、另存或导出 PDF 时，先在 ~/Library/Group Containers/UBF8T346G9.Office/work 下用 mktemp -d 建任务子文件夹，把副本复制进去，另存和导出也写在这里。Office 读写此处不弹授权窗口。导出 PDF 用 `office pdf <文件>`，重算公式用 `office recalc <文件.xlsx>`（另存为「原名_重算.xlsx」，原文件不变），每条命令单独运行，路径写完整，不和别的命令拼在一起，这样 Codex 不再逐次确认。只有脚本做不到的操作才直接控制 Word、Excel。脚本拒绝或失败时看它给出的原因，不绕过。禁止让 Office 直接打开 $TMPDIR、/tmp、iCloud 或微信目录里的文件，这些位置会反复要求授权。
 - 只关闭本次打开的文件，不退出 Word、Excel，不动用户已打开的文件。脚本设超时，超时先看是否有弹窗，不反复重试。
 - 核对成品后移回目标位置，再删除本次的任务子文件夹。中转处不留客户资料，也不当作归档位置。
 
