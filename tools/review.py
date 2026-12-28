@@ -31,6 +31,8 @@ def event(data):
     return dict(data,v=2,date=str(datetime.date.today()))
 def report(rows):
     state={};stats=Counter();seen=Counter();times=[]
+    passed_templates=set()
+    corrected_templates=set()
     for r in rows:
         if r.get('v')!=2:
             stats['旧记录']+=1
@@ -39,6 +41,8 @@ def report(rows):
         if kind=='交付':
             if i in state:raise ValueError
             state[i]=[r['task'],'待确认',0,False,'失败' in r.get('checks',{}).values()]
+            if r.get('checks',{}).get('模板')=='通过':
+                passed_templates.add(i)
             if 'lookup_ms' in r:
                 times.append(r['lookup_ms'])
             if 'selected_wrong' in r:
@@ -57,6 +61,11 @@ def report(rows):
         stats['必要确认']+=r.get('confirmations',0)
         stats['额外追问']+=r.get('questions',0)
         if kind in ['事故','纠错']:stats[kind+'·'+r.get('correction','其他')]+=1
+        if kind=='纠错' and r.get('correction')=='模板':
+            if i in passed_templates:
+                corrected_templates.add(i)
+            if not r.get('template_reason'):
+                stats['模板纠错未细分']+=1
         if kind in ('事故','纠错') and r.get('template_reason') in TEMPLATE_REASONS:
             stats['模板细分·'+kind+'·'+r['template_reason']]+=1
     stats['待确认']=sum(s[1]=='待确认' for s in state.values())
@@ -65,6 +74,8 @@ def report(rows):
     for k,n in seen.items():
         stats[k+'适用']=n
         stats[k+'通过率']=f"{stats[k+'通过']}/{n}"
+    stats['模板通过后纠错笔数']=len(corrected_templates)
+    stats['定位样本']=len(times)
     if times:stats['定位中位毫秒']=median(times)
     stats['返工轮次/交付']=f"{stats['纠错']}/{len(state)}" if state else '暂无可判断样本'
     stats['改进候选']=[key for key,n in stats.items() if key.startswith('事故·') and n]

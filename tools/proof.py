@@ -182,7 +182,7 @@ def verdict(check, master, final, *, previews=(), reviewed=(), accepted=(), manu
     if (fingerprint(Path(master)), fingerprint(Path(final))) != (check.master, check.final):
         return "待复核"
     manual = manual or {}
-    required = {"选版", "内容", "版式", "分页", "打印"}
+    required = {"选版", "内容", "样式", "结构", "版式", "分页", "打印"}
     if check.excel:
         required.add("重算")
     if check.issues or any(manual.get(k) is False for k in required):

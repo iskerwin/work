@@ -17,7 +17,7 @@ class Proof(TestCase):
         self.master = self.root / "master.docx"
         self.final = self.root / "final.docx"
         self.key = "word/document.xml/p1"
-        self.manual = dict.fromkeys(["选版", "内容", "版式", "分页", "打印"], True)
+        self.manual = dict.fromkeys(["选版", "内容", "样式", "结构", "版式", "分页", "打印"], True)
 
     def word(self, path, text, size=22):
         with ZipFile(path, "w") as archive:
@@ -42,6 +42,30 @@ class Proof(TestCase):
         self.assertTrue(compare(self.master, self.final).issues)
         with self.assertRaises(ValueError):
             compare(self.master, self.final, expected={self.key + "/格式":"skip"})
+
+    def test_style_and_structure_require_separate_checks(self):
+        self.word(self.master, "示例")
+        self.word(self.final, "示例", 24)
+        check = compare(self.master, self.final)
+        args = dict(previews=(Preview(check.master,"base",("a",)), Preview(check.final,"final",("b",))),
+                    reviewed=(("a",),("b",)), accepted=(self.key + "/格式",))
+        for item in ("样式", "结构"):
+            manual = self.manual.copy()
+            manual.pop(item)
+            self.assertEqual(verdict(check,self.master,self.final,manual=manual,**args), "漏检")
+            manual[item] = False
+            self.assertEqual(verdict(check,self.master,self.final,manual=manual,**args), "失败")
+
+    def test_template_feedback_counts_deliveries_and_rounds(self):
+        rows = []
+        for status in ("通过", "失败"):
+            first = event(dict(task="报价",event="交付",checks={"模板":status}))
+            fix = dict(id=first["id"],task="报价",event="纠错",correction="模板")
+            rows.extend([first,event(fix),event(dict(fix,template_reason="样式偏差"))])
+        result = report(rows)
+        self.assertEqual(result["模板通过后纠错笔数"],1)
+        self.assertEqual(result["模板纠错未细分"],2)
+        self.assertEqual(result["纠错·模板"],4)
 
     def test_review_binds_all_pages_and_final_file(self):
         self.word(self.master, "{{name}}")
