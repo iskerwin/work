@@ -4,7 +4,9 @@ project = []
 # [[project]]
 # id = "demo-1"
 # company = "demo"
-# folder = "示例公司/01_客户项目/示例市_展示中心"
+# folder = "01_客户项目/示例市_展示中心"
 # pm = ""
 # site = ""
 # confirmed = false
+# 仅填写已核实的主体，未确认的角色省略
+# roles = { contract = "demo", quote = "demo", purchase = "demo" }

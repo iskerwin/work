@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from collections import Counter
-from .core import config, norm
+from .core import config, norm, historical
 from .content import reviewed
 
 STATE = Path.home()/'.local/state/work'
@@ -62,7 +62,13 @@ def scan(root, previous):
             rel = p.relative_to(root)
             key = str(rel)
             before = stamp(p)
-            if previous.get(key,{}).get('stamp') == before:
+            protected = (historical(rel) or
+                         any(part.startswith(('07_内部行政','08_报销','08_费用报销')) for part in rel.parts) or
+                         re.search('密码|密钥|凭据|证件|身份证|授权码',key) is not None)
+            prior = previous.get(key,{})
+            if (prior.get('stamp') == before and prior.get('method') != '需复核'
+                    and (prior.get('method') == '受保护') == protected
+                    and not (protected and prior.get('tags'))):
                 rows[key] = previous[key]
                 counts['复用'] += 1
                 continue
@@ -70,8 +76,7 @@ def scan(root, previous):
                        tags=[], method='仅指纹')
             with p.open('rb') as stream:
                 row['hash'] = hashlib.file_digest(stream,'sha256').hexdigest()
-            if (rel.parts[0].startswith('归档') or any(s.startswith(('07_内部行政','08_报销','08_费用报销')) for s in rel.parts)
-                    or re.search('密码|密钥|凭据|证件|身份证|授权码',name)):
+            if protected:
                 row['method'] = '受保护'
             else:
                 try:
@@ -101,20 +106,33 @@ def refresh(base=BASE,state=STATE):
         old = json.loads(target.read_text()) if target.exists() else {}
         rows, changes = scan(root,old.get('files',{}) if old.get('root')==str(root) and old.get('version')==1 else {})
         current = dict(version=1,root=str(root),files=rows)
-        if old != current:
-            with tempfile.NamedTemporaryFile(dir=state,mode='w',delete=False) as tmp:
-                json.dump(current,tmp,ensure_ascii=False)
-            os.replace(tmp.name,target)
         extra = unmapped(root, projects)
         known = {(norm(r['path']),r['hash']) for r in reviewed(state/'materials.json')}
-        return dict(changes=changes,total=len(rows),unmapped=extra,
+        present = {(norm(k),r['hash']) for k,r in rows.items()}
+        paths = {k for k,_ in present}
+        hashes = {digest for _,digest in present}
+        references = Counter('原路径变更' if k in paths else
+                             '同指纹待核' if digest in hashes else '未找到'
+                             for k,digest in known-present)
+        if old != current:
+            tmp = tempfile.NamedTemporaryFile(dir=state,mode='w',delete=False)
+            try:
+                with tmp:
+                    json.dump(current,tmp,ensure_ascii=False)
+                os.replace(tmp.name,target)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+        return dict(changes=changes,total=len(rows),unmapped=extra,references=dict(references),
                     reviewed=sum((norm(k),r['hash']) in known for k,r in rows.items()),
                     methods=dict(Counter(r['method'] for r in rows.values())))
 
 
 def unmapped(root, projects):
     tracked = {norm(i['folder']) for i in projects}
-    return sorted(str(p.relative_to(root)) for p in root.glob('*/01_客户项目/*')
+    direct = root/'01_客户项目'
+    groups = [direct] if direct.is_dir() else [p for p in root.glob('*/01_客户项目')
+                                              if not p.parent.name.startswith(('归档','.'))]
+    return sorted(str(p.relative_to(root)) for group in groups for p in group.iterdir()
                   if p.is_dir() and not p.name.startswith('.') and p.resolve() == p
                   and p.name not in {'旧版本','历史版本'}
                   and norm(str(p.relative_to(root))) not in tracked)

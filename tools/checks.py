@@ -48,10 +48,10 @@ def templates(library=LIBRARY, private=COMPANY, config=CONFIG):
             if type(n) is not int or not 1 <= n <= len(info['版本']):
                 raise ValueError('版本登记异常')
             version = 'v'+str(n)
-            if (kind != name or label != display+'_'+version or filename != version+path.suffix
+            if (kind != name or label not in (display, display+'_'+version) or filename != version+path.suffix
                     or info['版本'][n-1]['文件'] != filename):
                 raise ValueError('模板版本或公司不符')
-        elif label not in {'通用','通用生成版'}:
+        elif label not in {'通用','通用生成版'} and not (kind=='报价单' and label=='通用_内部'):
             raise ValueError('模板来源不明')
         result.append(dict(kind=kind, company=owner, version=version,
                            preview=label=='通用生成版', path=str(path.relative_to(library)),
@@ -59,8 +59,12 @@ def templates(library=LIBRARY, private=COMPANY, config=CONFIG):
     return result
 
 
-def select(kind, company=None, *, library=LIBRARY, private=COMPANY, config=CONFIG):
+def select(kind, company=None, *, internal=False, library=LIBRARY, private=COMPANY, config=CONFIG):
     """None = unknown scope, empty string = explicitly generic."""
+    if kind in ('底价单','底价表','采购价表','报价单_内部'):
+        kind,internal='报价单',True
+    if internal and kind!='报价单':
+        raise ValueError('仅报价单支持内部用途')
     lock = config/'templates.toml'
     if lock.is_symlink():
         raise ValueError('模板登记异常')
@@ -75,6 +79,8 @@ def select(kind, company=None, *, library=LIBRARY, private=COMPANY, config=CONFI
         raise ValueError('公司未登记')
     if company is None and any(r['company'] for r in rows):
         raise ValueError('需明确公司或指定通用版')
+    if kind=='报价单':
+        rows = [r for r in rows if Path(r['path']).stem.endswith('_内部') == internal]
     options = [r for r in rows if r['company']==company and not r['preview']]
     if not options:
         options = [r for r in rows if not r['company'] and not r['preview']]

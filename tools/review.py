@@ -4,8 +4,12 @@ import json,sys,uuid,datetime
 from pathlib import Path
 from collections import Counter
 from statistics import median
+TEMPLATE_REASONS = ('模板选错', '版本错误', '样式偏差', '结构破坏', '字段遗漏', '分页异常', '打印异常')
 def event(data):
-    if set(data)-{'id','task','event','minutes','checks','correction','questions','confirmations','lookup_ms','selected_wrong'}:raise ValueError
+    if set(data)-{'id','task','event','minutes','checks','correction','questions','confirmations','lookup_ms','selected_wrong','template_reason'}:raise ValueError
+    if 'template_reason' in data and (data.get('event') not in ('纠错','事故') or
+            data.get('correction') != '模板' or data['template_reason'] not in TEMPLATE_REASONS):
+        raise ValueError
     if data.get('task') not in '合同 报价 文档 归档 项目 现场 方案 报销 设备 其他'.split():raise ValueError
     if data.get('event') not in ['交付','纠错','变更','认可','撤回','事故']:raise ValueError
     if data['event']=='交付':
@@ -53,6 +57,8 @@ def report(rows):
         stats['必要确认']+=r.get('confirmations',0)
         stats['额外追问']+=r.get('questions',0)
         if kind in ['事故','纠错']:stats[kind+'·'+r.get('correction','其他')]+=1
+        if kind in ('事故','纠错') and r.get('template_reason') in TEMPLATE_REASONS:
+            stats['模板细分·'+kind+'·'+r['template_reason']]+=1
     stats['待确认']=sum(s[1]=='待确认' for s in state.values())
     settled=[s for s in state.values() if s[1]=='认可' and not s[3]]
     stats['首次通过']=f"{sum(s[2]==0 and not s[4] for s in settled)}/{len(settled)}" if settled else '暂无可判断样本'

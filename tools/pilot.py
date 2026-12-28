@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from zipfile import ZipFile
 from urllib.parse import unquote
-from .core import preview,links,overview
+from .core import preview,links,overview,knowledge_dirs
 
 def digest(root):
     return {p.relative_to(root):hashlib.sha256(p.read_bytes()).hexdigest()
@@ -28,7 +28,7 @@ def simulate(root,selected):
             if not folder.resolve().is_relative_to(root):
                 raise ValueError('outside work')
             sources.append(folder)
-            sources.extend(folder.parent.parent.glob('00_*'))
+            sources.extend(knowledge_dirs(folder.parent.parent))
         sources=list(dict.fromkeys(sources))
         before={}
         for s in sources:
@@ -66,7 +66,7 @@ def simulate(root,selected):
                 raise ValueError('content changed')
         if any(preview(p) for p in folders):raise ValueError('not idempotent')
         stale=0
-        for kb in temp.glob('*/00_*'):
+        for kb in knowledge_dirs(temp):
             refs=links(kb,temp)
             src=links(root/kb.relative_to(temp),root)
             expected=Counter()

@@ -1,5 +1,6 @@
 # @internal
 """Compare a local copy with the fixed, registered quotation layout. Never run Excel formulas."""
+import math
 import re
 import zipfile
 from decimal import Decimal, ROUND_HALF_UP
@@ -30,13 +31,38 @@ def _value(cell, strings):
 
 
 def _amount(value):
-    if not re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,6})?',value):
+    # Excel keeps 15 digits of what is typed but saves doubles with up to 17 (128.55 as
+    # 128.55, eleven zeros, 1). Drop such a tail only when it is a few float steps from a value with at
+    # most 6 decimals, and the steps are too small to hide a real 7th decimal. Refuse the rest.
+    digits = lambda text: len(text.replace('.','').lstrip('0'))
+    if re.fullmatch(r'[0-9]{1,12}\.[0-9]{7,}',value) and digits(value)>15:
+        near = round(Decimal(value),6).normalize()
+        slack = 4*Decimal(math.ulp(float(value)))
+        if slack < Decimal('0.00000005') and abs(Decimal(value)-near) <= slack:
+            value = format(near,'f')
+    if not re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,6})?',value) or digits(value)>15:
         raise ValueError('数字精度或格式需核对')
     return Decimal(value)
 
 
 def quote(path):
     return compare(path,select('报价单',''))
+
+
+def _internal_label(xml):
+    # Join formatting runs within a string, never across unrelated cells.
+    words = ('底价','采购价','进价','成本','毛利','禁止外发','内部价')
+    if any(word.encode() in xml for word in words):
+        return True
+    for node in ET.fromstring(xml).iter():
+        if node.tag.split('}')[-1] in {'si','is','p'}:
+            value = ''.join(node.itertext())
+        else:
+            value = node.text or ''
+        text = ''.join(value.split())
+        if any(word in text for word in words):
+            return True
+    return False
 
 
 def compare(path, master):
@@ -89,7 +115,7 @@ def compare(path, master):
                     issues.add('作者或公司元数据')
             if key.endswith('.xml'):
                 xml = z.read(n)
-                if any(word.encode() in xml for word in ('底价','采购价','成本','毛利')):
+                if _internal_label(xml):
                     issues.add('内部价格字样')
                 if b'absPath' in xml or b'file:///' in xml:
                     issues.add('本机路径')
@@ -160,14 +186,45 @@ def compare(path, master):
             issues.add(ref+' 缺少有效缓存')
     if not val('D18'):
         issues.add('大写金额待重算')
-    elif amounts[17] < 10000 and val('D18') != uppercase(amounts[17]):
-        issues.add('大写金额待核对')
+    elif amounts[17] < 10000:
+        if val('D18') != uppercase(amounts[17]):
+            issues.add('大写金额待核对')
+    elif uppercase_value(val('D18')) != amounts[17]:
+        issues.add('大写金额不符')
+    for ref, cell in cells.items():
+        text = _value(cell, strings).strip()
+        if re.search(r'待填写|待补全|\{\{[^{}]*\}\}|\$\{[^{}]*\}', text):
+            issues.add(ref+' 占位符未清理')
+    for ref in ('A2','A3','E2'):  # customer, project, quoting company
+        if not re.sub(r'^[^：:]*[：:]', '', val(ref)).strip():
+            issues.add(ref+' 必填项未填')
     return dict(issues=sorted(issues), lines=used, total=amounts[17],
                 manual=['对照已确认来源、税费口径与大写金额','检查客户信息及打印版式','核对外发授权'])
 
 
+def uppercase_value(text):
+    # The value a written amount stands for, or None. Where 零 belongs is not judged: from 10000 up
+    # the wording still needs checking by hand.
+    match = re.fullmatch(r'(?:(.+)元)?(?:([壹贰叁肆伍陆柒捌玖])角)?零?(?:([壹贰叁肆伍陆柒捌玖])分)?整?', text)
+    if not match or not any(match.groups()):
+        return None
+    digits = '零壹贰叁肆伍陆柒捌玖'
+    total = 0
+    rest = match[1] or ''
+    for unit, size in (('亿',10**8),('万',10**4),('',1)):
+        if unit and unit not in rest:
+            continue
+        group, rest = rest.split(unit,1) if unit else (rest,'')
+        parts = re.fullmatch(r'零?(?:([壹贰叁肆伍陆柒捌玖])仟)?零?(?:([壹贰叁肆伍陆柒捌玖])佰)?零?'
+                             r'(?:([壹贰叁肆伍陆柒捌玖])拾)?零?([壹贰叁肆伍陆柒捌玖])?零?', group)
+        if not parts or (unit and not any(parts.groups())):
+            return None
+        total += size*sum(digits.index(d or '零')*n for d,n in zip(parts.groups(),(1000,100,10,1)))
+    return Decimal(total)+Decimal(digits.index(match[2] or '零'))/10+Decimal(digits.index(match[3] or '零'))/100
+
+
 def uppercase(amount):
-    # Small quotations only. Larger numbers require checking the grouping by hand.
+    # Exact standard wording, below 10000 only.
     integer, fraction = divmod(int(amount*100), 100)
     digits = '零壹贰叁肆伍陆柒捌玖'
     result = ''

@@ -33,6 +33,7 @@ local/
 !/tools/pilot.py
 !/tools/review.py
 !/tests/test_bridge.py
+!/tests/test_boundaries.py
 !/tests/test_content.py
 !/tests/test_pilot.py
 !/tests/test_work.py
@@ -49,3 +50,7 @@ local/
 !/tools/checks.py
 !/tools/quote.py
 !/tests/test_checks.py
+!/tools/proof.py
+!/tests/test_proof.py
+!/tools/chain.py
+!/tests/test_chain.py

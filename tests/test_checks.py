@@ -6,7 +6,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from tools.checks import invoices, select, templates
-from tools.quote import compare, uppercase
+from tools.quote import _amount, compare, uppercase, uppercase_value
 
 
 class Templates(unittest.TestCase):
@@ -40,6 +40,25 @@ class Templates(unittest.TestCase):
         self.lock.write_text('\n'.join('[[template]]\n'+'\n'.join(
             k+'='+json.dumps(v,ensure_ascii=False) for k,v in item.items()) for item in items))
 
+    def test_quote_scope(self):
+        folder = self.lib/'02_报价采购'
+        folder.mkdir()
+        public = folder/'报价单_通用.xlsx'
+        internal = folder/'报价单_通用_内部.xlsx'
+        internal.write_bytes(b'internal')
+        self.save(templates(**self.args))
+        with self.assertRaises(ValueError):
+            select('报价单','demo',**self.args)
+        public.write_bytes(b'public')
+        self.save(templates(**self.args))
+        self.assertEqual(select('报价单','demo',**self.args), public)
+        self.assertEqual(select('报价单','demo',internal=True,**self.args), internal)
+        self.assertEqual(select('底价单','demo',**self.args), internal)
+        internal.unlink()
+        self.save(templates(**self.args))
+        with self.assertRaises(ValueError):
+            select('报价单','demo',internal=True,**self.args)
+
     def test_scope(self):
         self.assertEqual(select('项目合同','demo',**self.args), self.private)
         self.assertEqual(select('项目合同','',**self.args), self.common)
@@ -47,6 +66,22 @@ class Templates(unittest.TestCase):
             select('项目合同',**self.args)
         with self.assertRaises(ValueError):
             select('购销合同','demo',**self.args)
+
+    def test_stable_company_link(self):
+        link = self.private.rename(self.private.with_name('项目合同_示例.docx'))
+        self.save(templates(**self.args))
+        self.assertEqual(select('项目合同','demo',**self.args), link)
+        self.index.write_text('{"当前":2,"版本":[{"文件":"v1.docx"},{"文件":"v2.docx"}]}')
+        with self.assertRaises(ValueError):
+            select('项目合同','demo',**self.args)
+        target = self.index.with_name('v2.docx')
+        target.write_bytes(b'two')
+        link.unlink()
+        link.symlink_to(target)
+        with self.assertRaises(ValueError):
+            select('项目合同','demo',**self.args)
+        self.save(templates(**self.args))
+        self.assertEqual(select('项目合同','demo',**self.args), link)
 
     def test_stale_registration(self):
         self.index.write_text('{"当前":2,"版本":[{"文件":"v1.docx"},{"文件":"v2.docx"}]}')
@@ -61,6 +96,32 @@ class Templates(unittest.TestCase):
         self.common.write_bytes(b'changed')
         with self.assertRaises(ValueError):
             select('项目合同','',**self.args)
+
+
+class Amounts(unittest.TestCase):
+    def test_excel_doubles(self):
+        for stored, shown in [('128.55'+'0'*11+'1','128.55'),('10197.03'+'9'*10,'10197.04'),
+                              ('3.334'+'9'*13,'3.335'),('12','12'),('0.123456','0.123456')]:
+            self.assertEqual(_amount(stored), Decimal(shown))
+        self.assertEqual(_amount('50000000.100000001'), Decimal('50000000.1'))
+        # a real 7th decimal, and numbers so large that a tail and a decimal look the same
+        for value in ('1.2345678','128.5500001','128.55000010'+'000001','10197.0400001','123456789.1234567',
+                      '123456'+'789012.1234567','9'*12+'.99999999','123456'+'789012.11999','120000000.09999999','-1','1e3','','1,000'):
+            with self.assertRaises(ValueError, msg=value):
+                _amount(value)
+
+
+class WrittenAmounts(unittest.TestCase):
+    def test_value(self):
+        for text, value in [('零元整','0'),('壹万零壹佰玖拾柒元零肆分','10197.04'),('壹万零肆佰伍拾肆元壹角肆分','10454.14'),
+                            ('壹拾万元整','100000'),('壹佰万零贰仟元整','1002000'),('壹佰万贰仟元整','1002000'),
+                            ('壹仟零壹万零伍拾元伍角','10010050.5'),('叁亿零贰万元零壹分','300020000.01')]:
+            self.assertEqual(uppercase_value(text), Decimal(value), text)
+        for text in ('','10197.04','壹万零壹佰','壹佰壹仟元整','万元整','待填写'):
+            self.assertIsNone(uppercase_value(text), text)
+        for number in range(1, 10000):
+            self.assertEqual(uppercase_value(uppercase(Decimal(number)+Decimal(number%100)/100)),
+                             Decimal(number)+Decimal(number%100)/100)
 
 
 class Invoices(unittest.TestCase):
@@ -94,15 +155,17 @@ class Quote(unittest.TestCase):
         self.file = self.master.with_name('result.xlsx')
         self.write(self.master)
 
-    def write(self, path, formula='SUBTOTAL(9,H6:H16)', hidden=False, extra='', cache='3.68'):
+    def write(self, path, formula='SUBTOTAL(9,H6:H16)', hidden=False, extra='', cache='3.68',
+              customer='示例客户', name='示例', words='叁元陆角捌分'):
         def cell(ref,value,expr=''):
             f = '<f>'+expr+'</f>' if expr else ''
             return f'<c r="{ref}">{f}<v>{value}</v></c>'
-        cells = cell('B7','示例')+cell('F7','3')+cell('G7','1.225')
+        cells = cell('A2','客户：'+customer)+cell('A3','项目：示例')+cell('E2','报价单位：示例')
+        cells += cell('B7',name)+cell('F7','3')+cell('G7','1.225')
         cells += cell('H7','3.68','ROUND(F7*G7,2)')+cell('H10','3.68','SUBTOTAL(9,H7:H9)')
         cells += ''.join(cell(f'H{i}','0',f'ROUND(F{i}*G{i},2)') for i in [8,9,12,15])
         cells += cell('H13','0','SUBTOTAL(9,H12:H12)')+cell('H16','0','SUBTOTAL(9,H15:H15)')
-        cells += cell('H17',cache,formula)+cell('D18','叁元陆角捌分','TEXT(H17,"[DBNum2]")')
+        cells += cell('H17',cache,formula)+cell('D18',words,'TEXT(H17,"[DBNum2]")')
         second = '<sheet state="hidden"/>' if hidden else ''
         with ZipFile(path,'w') as z:
             z.writestr('xl/workbook.xml',f'<workbook><sheets><sheet/>{second}</sheets></workbook>')
@@ -117,6 +180,12 @@ class Quote(unittest.TestCase):
         self.assertEqual(result['total'],Decimal('3.68'))
         self.assertEqual(result['issues'],[])
         self.assertEqual(uppercase(Decimal('1001.05')),'壹仟零壹元零伍分')
+
+    def test_obvious_mistakes(self):
+        for change, issue in [(dict(words='零元整'),'大写金额待核对'),(dict(customer='待填写'),'A2 占位符未清理'),
+                              (dict(customer=''),'A2 必填项未填'),(dict(name='{{名称}}'),'B7 占位符未清理')]:
+            self.write(self.file,**change)
+            self.assertEqual(compare(self.file,self.master)['issues'],[issue])
 
     def test_stale_total_and_private_content(self):
         self.write(self.file,formula='SUBTOTAL(9,H10,H13,H16)',hidden=True)
@@ -140,3 +209,15 @@ class Quote(unittest.TestCase):
         flags = compare(self.file,self.master)['issues']
         self.assertIn('本机路径',flags)
         self.assertIn('外部引用',flags)
+
+    def test_split_internal_label(self):
+        self.write(self.file,extra='<is><r><t>采购</t></r><r><t>&#x4ef7;</t></r></is>')
+        self.assertIn('内部价格字样', compare(self.file,self.master)['issues'])
+
+    def test_separate_cells(self):
+        self.write(self.file,extra='<c r="X1"><is><t>采购</t></is></c><c r="X2"><is><t>价格</t></is></c>')
+        self.assertNotIn('内部价格字样',compare(self.file,self.master)['issues'])
+
+    def test_private_header(self):
+        self.write(self.file,extra='<headerFooter><oddHeader>内 部 价 格</oddHeader></headerFooter>')
+        self.assertIn('内部价格字样',compare(self.file,self.master)['issues'])

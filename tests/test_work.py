@@ -4,7 +4,10 @@ from tools import core as c,review as r
 class Work(unittest.TestCase):
     def test_types(self):
         self.assertEqual(c.candidate('甲_报价表_增项.xlsx','甲'),'报价单_甲_增项.xlsx')
-        self.assertEqual(c.candidate('甲_底价单.xlsx','甲'),'底价单_甲.xlsx')
+        self.assertEqual(c.candidate('甲_底价单.xlsx','甲'),'报价单_甲_内部.xlsx')
+        for name in ('甲_底价表_增项.xlsx','底价单_甲_增项_内部.xlsx','报价单_甲_增项_内部.xlsx'):
+            self.assertEqual(c.candidate(name,'甲','20261225'),'报价单_甲_增项_20261225_内部.xlsx')
+        self.assertEqual(c.candidate('甲_报价单_含采购价.xlsx','甲'),'报价单_甲_含采购价_内部.xlsx')
         self.assertEqual(c.candidate('合同_试点.docx','甲'),'合同_甲_试点.docx')
         for name in ['~$甲_报价表.xlsx','甲_验收表.xlsx','乙_合同.docx','甲_合同.md','甲_合同.dwg']:
             self.assertIsNone(c.candidate(name,'甲'))

@@ -8,7 +8,15 @@ ROOT=Path(__file__).resolve().parents[1]
 def read(p):
     return tomllib.loads(p.read_text())
 CAT=read(ROOT/'templates/catalog.toml')
-def config(base):
+def knowledge_dirs(root):
+    direct = root/'00_业务知识'
+    if direct.is_dir():
+        return [] if direct.is_symlink() else [direct]
+    return [p for p in root.glob('*/00_业务知识') if p.is_dir() and not p.is_symlink()
+            and not p.parent.is_symlink() and not p.parent.name.startswith(('归档','.'))]
+
+
+def config(base, *, issues=None):
     settings=read(base/'settings.toml')
     if settings.keys()!=read(ROOT/'examples/settings.toml').keys() or settings['migration']!='preview' or settings['workbuddy_enabled'] is not False:
         raise ValueError('settings')
@@ -27,23 +35,60 @@ def config(base):
             raise ValueError('company.id')
         ids.add(cid)
     projects=read(base/'projects.toml').get('project',[])
-    seen=set()
+    seen = {}
+    def reject(project, reason):
+        if issues is None:
+            raise ValueError(reason)
+        if not issues.get(project['id'], '').startswith('duplicate'):
+            issues[project['id']] = reason
+
     for row in projects:
-        if set(row)!={'id','company','folder','pm','site','confirmed'} or row['company'] not in ids or type(row['confirmed'])!=bool:
+        if set(row)-{'roles'}!={'id','company','folder','pm','site','confirmed'} or row['company'] not in ids or type(row['confirmed'])!=bool:
             raise ValueError('project fields')
+        roles = row.get('roles', {})
+        if (not isinstance(roles, dict) or set(roles) - {'contract', 'quote', 'purchase'}
+                or any(not isinstance(cid, str) or cid not in ids for cid in roles.values())):
+            raise ValueError('project roles')
         if not re.fullmatch('[a-z0-9-]+',row['id']) or not row['folder']:
             raise ValueError('project.id')
         for k in ['id','folder','pm','site']:
             if not row[k]:continue
-            key=(k,norm(row[k]))
-            if key in seen:raise ValueError('duplicate '+k)
-            seen.add(key)
-            if k=='id':continue
-            root=Path(settings['work_root' if k=='folder' else 'obsidian_root']).expanduser().resolve()
-            target=(root/row[k]).resolve()
-            if Path(row[k]).is_absolute() or not target.is_relative_to(root) or target==root or not target.exists():
-                raise ValueError(k)
+            if k == 'id':
+                if row[k] in seen:
+                    reject(seen[row[k]],'duplicate id')
+                    reject(row,'duplicate id')
+                seen[row[k]] = row
+                continue
+            root = Path(settings['work_root' if k=='folder' else 'obsidian_root']).expanduser().resolve()
+            path = Path(row[k])
+            if path.is_absolute() or '..' in path.parts:
+                reject(row,k)
+                continue
+            try:
+                target = (root/path).resolve(strict=True)
+                if not target.is_relative_to(root) or target == root:
+                    reject(row,k)
+                    continue
+                stat = target.stat()
+            except (OSError, RuntimeError):
+                reject(row,k)
+                continue
+            for key in [(k,norm(str(target))), (k,stat.st_dev,stat.st_ino)]:
+                if key in seen:
+                    reject(seen[key],'duplicate '+k)
+                    reject(row,'duplicate '+k)
+                seen[key] = row
+            if (target != root/path or
+                    not (target.is_file() if k=='site' else target.is_dir())):
+                reject(row,k)
+            row[k] = str(path)
     return settings,projects
+
+
+def historical(path):
+    return any(part.startswith('归档') or part in {'历史版本','旧版本'} for part in Path(path).parts)
+
+
 def norm(s):
     return unicodedata.normalize('NFD',s).casefold()
 STATUS={'内部','盖章','已签','已审核','待确认','草稿'}
@@ -110,6 +155,8 @@ def candidate(name,subject,day=None,city=''):
     if tail==subject:tail=''
     else:tail=tail.removeprefix(subject+'_')
     parts=mapped[1:]+(tail.split('_') if tail else [])
+    if mapped[0]=='报价单' and any(x=='内部' or '采购价' in x or '底价' in x for x in parts):
+        parts=[x for x in parts if x!='内部']+['内部']
     if day and not any(PERIOD.fullmatch(x) for x in parts):
         parts.insert(len(parts)-int(bool(parts and parts[-1] in STATUS)),day)
     return '_'.join([mapped[0],subject,*parts])+p.suffix
@@ -178,7 +225,7 @@ if __name__=='__main__':
         print('项目',len(projects),'已确认映射',sum(p['confirmed'] for p in projects))
         print('概览',dict(Counter(overview(root/p['folder']) for p in projects)))
         print('可按规则试排',sum(len(preview(root/p['folder'])) for p in projects))
-        for kb in root.glob('*/00_*'):
+        for kb in knowledge_dirs(root):
             if kb.is_symlink():continue
             refs=links(kb,root)
             print('知识库引用',sum(refs.values()),'未定位',sum(n for p,n in refs.items() if not p.exists()))

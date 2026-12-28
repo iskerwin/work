@@ -28,3 +28,18 @@ class Evidence(unittest.TestCase):
             self.assertEqual(matches(incoming,root/'A',idx),[])
             with self.assertRaises(ValueError):
                 project_names(folder,idx,config)
+
+    def test_flat_evidence_is_scoped(self):
+        from tools.content import evidence
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            rows = []
+            for name in ['甲','乙']:
+                path = root/'01_客户项目'/name/'方案.md'
+                path.parent.mkdir(parents=True)
+                path.write_text('sample')
+                rows.append(dict(path=str(path.relative_to(root)),name=path.name,hash=fingerprint(path)))
+            index = root/'index.json'
+            index.write_text(json.dumps(rows))
+            found = evidence(root/'01_客户项目/甲', '方案', index, work_root=root)
+            self.assertEqual([item['source'] for item in found], [rows[0]['path']])

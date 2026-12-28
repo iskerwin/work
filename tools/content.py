@@ -68,12 +68,15 @@ def project_names(folder, index=INDEX, settings=SETTINGS):
         answers[original.name] = new.name
     return answers
 
-def evidence(company, terms, index=INDEX):
+def evidence(company, terms, index=INDEX, *, work_root=None):
     """Return verified local sources, never a permission to send a file."""
     import unicodedata
     if company.is_symlink() or not company.is_dir():
         raise ValueError("invalid company")
     root = company.resolve()
+    base = Path(work_root).expanduser().resolve() if work_root is not None else root.parent
+    if not root.is_relative_to(base):
+        raise ValueError("outside work root")
 
     def normalized(value):
         s = unicodedata.normalize("NFKC", value).casefold().replace("数智消防", "智慧消防")
@@ -87,10 +90,10 @@ def evidence(company, terms, index=INDEX):
     results = []
     for row in reviewed(index):
         path = Path(row["path"])
-        if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != root.name:
+        if path.is_absolute() or ".." in path.parts or not path.parts:
             continue
-        file = root.parent / path
-        if file.resolve() != file or not file.is_file():
+        file = base / path
+        if not file.is_relative_to(root) or file.resolve() != file or not file.is_file():
             continue
         words = row.get("keys", {})
         values = [file.name, row["name"], row.get("note", ""), *row.get("aliases", []), *words]
