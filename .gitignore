@@ -54,3 +54,4 @@ local/
 !/tests/test_proof.py
 !/tools/chain.py
 !/tests/test_chain.py
+!/LICENSE

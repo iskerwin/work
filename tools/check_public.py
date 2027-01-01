@@ -40,7 +40,7 @@ def check():
         mode, oid, stage = meta.split()
         if (name not in wanted or mode not in ("100644", "100755") or stage != "0" or
                 (Path(name).suffix not in (".py", ".toml", ".md") and name not in {
-                    ".gitignore", ".python-version", "uv.lock", ".github/workflows/check.yml", ".githooks/pre-commit"})):
+                    ".gitignore", "LICENSE", ".python-version", "uv.lock", ".github/workflows/check.yml", ".githooks/pre-commit"})):
             return False
         if not allowed(name, git("cat-file", "blob", oid).decode()):
             return False
