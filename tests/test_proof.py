@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 from tools.content import fingerprint
 from tools.proof import Preview, changed_pages, compare, render, verdict
-from tools.review import event, report, TEMPLATE_REASONS
+from tools.review import CHECKS, event, report, TEMPLATE_REASONS
 
 
 class Proof(TestCase):
@@ -59,9 +59,10 @@ class Proof(TestCase):
     def test_template_feedback_counts_deliveries_and_rounds(self):
         rows = []
         for status in ("通过", "失败"):
-            first = event(dict(task="报价",event="交付",checks={"模板":status}))
+            first = event(dict(task="报价",event="交付",checks=dict(dict.fromkeys(CHECKS,"通过"), 模板=status),
+                               **({"template_basis":"工具比对"} if status == "通过" else {})))
             fix = dict(id=first["id"],task="报价",event="纠错",correction="模板")
-            rows.extend([first,event(fix),event(dict(fix,template_reason="样式偏差"))])
+            rows.extend([first,dict(fix, v=2),event(dict(fix,template_reason="样式偏差"))])
         result = report(rows)
         self.assertEqual(result["模板通过后纠错笔数"],1)
         self.assertEqual(result["模板纠错未细分"],2)
@@ -107,7 +108,7 @@ class Proof(TestCase):
         self.assertEqual(verdict(check,a,b,manual=dict(self.manual,重算=False)), "失败")
 
     def test_anonymous_reasons_do_not_duplicate_corrections(self):
-        first = event(dict(task="合同",event="交付"))
+        first = event(dict(task="合同",event="交付",checks=dict.fromkeys(CHECKS,"漏检")))
         def correction(reason):
             return event(dict(id=first["id"],task="合同",event="纠错",
                               correction="模板",template_reason=reason))

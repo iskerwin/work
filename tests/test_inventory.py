@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from tools.inventory import scan, unmapped
-from tools.review import event, report
+from tools.review import CHECKS, event, report
 
 
 class Inventory(unittest.TestCase):
@@ -47,7 +47,7 @@ class Inventory(unittest.TestCase):
             self.assertEqual(rows['y.xlsx']['method'],'需复核')
 
     def test_feedback_threshold(self):
-        first = event(dict(task='项目',event='交付',selected_wrong=True))
+        first = event(dict(task='项目',event='交付',checks=dict.fromkeys(CHECKS,'通过'),template_basis='工具比对',selected_wrong=True))
         fix = dict(first,event='纠错',correction='项目')
         result = report([first,fix])
         self.assertEqual(result['纠错·项目'],1)

@@ -52,7 +52,7 @@ class Work(unittest.TestCase):
             (p/'x.md').write_text('[a](<a(1).pdf>) [b](../outside.pdf) [c](#ok)')
             self.assertEqual(c.links(p,p),{p/'a(1).pdf':1})
     def test_review(self):
-        row=r.event(dict(task='合同',event='交付'))
+        row=r.event(dict(task='合同',event='交付',checks=dict.fromkeys(r.CHECKS,'通过'),template_basis='工具比对'))
         self.assertEqual(r.report([{},row])['待确认'],1)
         done=dict(row,event='认可')
         self.assertEqual(r.report([row,done])['首次通过'],'1/1')

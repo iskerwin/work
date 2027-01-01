@@ -1,14 +1,14 @@
 import unittest
 from tools.check_public import allowed
-from tools.review import event, report
+from tools.review import CHECKS, event, report
 from tools.core import candidate
 
 
 class Delivery(unittest.TestCase):
     def test_metrics_and_outcomes(self):
         first = event(dict(task="归档", event="交付", confirmations=2, questions=1, lookup_ms=40,
-                           selected_wrong=False, checks={"归档":"通过"}))
-        second = event(dict(task="报价", event="交付", lookup_ms=80, selected_wrong=True))
+                           selected_wrong=False, checks=dict.fromkeys(CHECKS,"通过"), template_basis="工具比对"))
+        second = event(dict(task="报价", event="交付", lookup_ms=80, selected_wrong=True, checks=dict.fromkeys(CHECKS,"漏检")))
         result = report([first, second, dict(first, event="纠错", correction="归档", questions=0,
                                              confirmations=0), dict(first, event="认可", questions=0,
                                                                    confirmations=0)])
@@ -24,7 +24,8 @@ class Delivery(unittest.TestCase):
 
     def test_failed_check_is_not_first_pass(self):
         for status, want in [("失败", "0/1"), ("通过", "1/1")]:
-            row = event(dict(task="文档", event="交付", checks={"模板": status}))
+            row = event(dict(task="文档", event="交付", checks=dict(dict.fromkeys(CHECKS,"通过"), 模板=status),
+                              **({"template_basis":"逐页核对"} if status == "通过" else {})))
             self.assertEqual(report([row, dict(row, event="认可")])["首次通过"], want)
 
     def test_reject_private_examples(self):

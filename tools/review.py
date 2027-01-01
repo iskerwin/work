@@ -4,9 +4,15 @@ import json,sys,uuid,datetime
 from pathlib import Path
 from collections import Counter
 from statistics import median
-TEMPLATE_REASONS = ('模板选错', '版本错误', '样式偏差', '结构破坏', '字段遗漏', '分页异常', '打印异常')
+TEMPLATE_REASONS = ('模板选错', '版本错误', '样式偏差', '结构破坏', '字段遗漏', '分页异常', '打印异常', '不明')
+CHECKS = ("模板", "归档", "数据", "原件", "引用")
+
+
 def event(data):
-    if set(data)-{'id','task','event','minutes','checks','correction','questions','confirmations','lookup_ms','selected_wrong','template_reason'}:raise ValueError
+    if not isinstance(data, dict):
+        raise ValueError
+    data = dict(data)
+    if set(data)-{'id','task','event','minutes','checks','correction','questions','confirmations','lookup_ms','selected_wrong','template_reason','other_reason','template_basis'}:raise ValueError
     if 'template_reason' in data and (data.get('event') not in ('纠错','事故') or
             data.get('correction') != '模板' or data['template_reason'] not in TEMPLATE_REASONS):
         raise ValueError
@@ -22,16 +28,38 @@ def event(data):
     if data.get('correction','其他') not in '数据 归档 模板 原件 重复票 项目 外发 状态 其他'.split():raise ValueError
     checks=data.get('checks',{})
     if not isinstance(checks,dict):raise ValueError
-    if data['event']=='交付':
-        data['checks']=checks
-        for name in ['模板','归档','数据','原件','引用']:
-            checks.setdefault(name,'漏检')
-    for k,v in checks.items():
-        if k not in ['模板','归档','数据','原件','引用'] or v not in ['通过','失败','漏检','不适用']:raise ValueError
-    return dict(data,v=2,date=str(datetime.date.today()))
+    for k, value in checks.items():
+        if k not in CHECKS or value not in ("通过", "失败", "漏检", "不适用"):
+            raise ValueError
+    if data.get("event") == "交付":
+        if set(checks) != set(CHECKS):
+            raise ValueError("请填全五项检查，未查填漏检")
+        if checks["模板"] == "通过":
+            if data.get("template_basis") not in ("工具比对", "逐页核对"):
+                raise ValueError("请注明模板通过依据，未完成核对填漏检")
+        elif "template_basis" in data:
+            raise ValueError("仅模板通过时填写依据")
+    elif "template_basis" in data or "checks" in data or "lookup_ms" in data or "selected_wrong" in data:
+        raise ValueError("检查和定位结果仅随交付登记")
+    fix = data.get("event") in ("纠错", "事故")
+    category = data.get("correction")
+    if not fix and "correction" in data:
+        raise ValueError("仅纠错或事故填写类别")
+    if fix and not category:
+        raise ValueError("请注明纠错或事故类别")
+    if fix and category == "模板" and not data.get("template_reason"):
+        raise ValueError("请注明模板原因，无法确定填不明")
+    if fix and category == "其他":
+        if data.get("other_reason") not in ("措辞", "条款", "理解有误", "内容遗漏", "不明"):
+            raise ValueError("请注明其他原因，无法确定填不明")
+    elif "other_reason" in data:
+        raise ValueError("仅其他类纠错或事故填写 other_reason")
+    return dict(data, v=2, date=str(datetime.date.today()))
+
+
 def report(rows):
-    state={};stats=Counter();seen=Counter();times=[]
-    passed_templates=set()
+    state={};stats=Counter({"选择样本": 0, "选错": 0});seen=Counter();times=[]
+    passed_templates={}
     corrected_templates=set()
     for r in rows:
         if r.get('v')!=2:
@@ -40,9 +68,10 @@ def report(rows):
         i=r['id'];kind=r['event']
         if kind=='交付':
             if i in state:raise ValueError
-            state[i]=[r['task'],'待确认',0,False,'失败' in r.get('checks',{}).values()]
+            state[i]=[r['task'],'待确认',0,False,any(r.get("checks", {}).get(k) not in ("通过", "不适用") for k in CHECKS)]
             if r.get('checks',{}).get('模板')=='通过':
-                passed_templates.add(i)
+                passed_templates[i] = r.get("template_basis", "未注明")
+                stats["模板通过依据·" + passed_templates[i]] += 1
             if 'lookup_ms' in r:
                 times.append(r['lookup_ms'])
             if 'selected_wrong' in r:
@@ -62,12 +91,17 @@ def report(rows):
         stats['额外追问']+=r.get('questions',0)
         if kind in ['事故','纠错']:stats[kind+'·'+r.get('correction','其他')]+=1
         if kind=='纠错' and r.get('correction')=='模板':
-            if i in passed_templates:
+            if i in passed_templates and i not in corrected_templates:
+                stats["模板通过后纠错·" + passed_templates[i]] += 1
                 corrected_templates.add(i)
             if not r.get('template_reason'):
                 stats['模板纠错未细分']+=1
         if kind in ('事故','纠错') and r.get('template_reason') in TEMPLATE_REASONS:
             stats['模板细分·'+kind+'·'+r['template_reason']]+=1
+        if kind in ("纠错", "事故") and r.get("correction", "其他") == "其他":
+            stats["其他细分·" + kind + "·" + r.get("other_reason", "未细分")] += 1
+    stats["返工笔数"] = sum(s[2] > 0 for s in state.values())
+    stats["变更笔数"] = sum(s[3] for s in state.values())
     stats['待确认']=sum(s[1]=='待确认' for s in state.values())
     settled=[s for s in state.values() if s[1]=='认可' and not s[3]]
     stats['首次通过']=f"{sum(s[2]==0 and not s[4] for s in settled)}/{len(settled)}" if settled else '暂无可判断样本'
@@ -94,7 +128,11 @@ if __name__=='__main__':
         f.seek(0)
         rows=[json.loads(l) for l in f if l.strip()]
         if sys.argv[1:]==['record']:
-            r=event(json.load(sys.stdin))
+            try:
+                r = event(json.load(sys.stdin))
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                detail = str(exc) if type(exc) is ValueError and str(exc) else "请核对检查依据、事件类别及原因字段"
+                raise SystemExit("未登记，" + detail) from None
             report(rows+[r])
             f.write(json.dumps(r,ensure_ascii=False)+'\n')
             print(r['id'])

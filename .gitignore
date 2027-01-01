@@ -55,3 +55,4 @@ local/
 !/tools/chain.py
 !/tests/test_chain.py
 !/LICENSE
+!/tests/test_acceptance.py
