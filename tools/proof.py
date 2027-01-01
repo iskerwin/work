@@ -76,6 +76,26 @@ def _string(node):
                               for r in node.findall("{*}r"))
 
 
+def _layout(root, part, fields):
+    # Keep the whole XML comparison too, including properties outside this list.
+    groups = {
+        "合并区域": ("mergeCells",),
+        "列宽": ("cols",),
+        "打印设置": ("pageSetup", "pageMargins", "printOptions", "headerFooter",
+                     "rowBreaks", "colBreaks", "sheetPr"),
+        "默认行列尺寸": ("sheetFormatPr",),
+        "窗格": ("sheetViews",),
+    }
+    for label, tags in groups.items():
+        values = tuple(_xml(node) for tag in tags for node in root.findall("{*}" + tag))
+        if values:
+            fields[f"{part}/{label}"] = values
+    for index, row in enumerate(root.findall("{*}sheetData/{*}row"), 1):
+        dims = tuple(row.get(k) for k in ("ht", "customHeight", "hidden"))
+        if any(v is not None for v in dims):
+            fields[f"{part}/行尺寸/{row.get('r', index)}"] = dims
+
+
 def baseline(path):
     """Return local values and structural properties. Never log their contents."""
     path = Path(path)
@@ -100,7 +120,13 @@ def baseline(path):
             if name.startswith("word/"):
                 _word(root, name, fields)
             elif name.startswith("xl/worksheets/"):
+                _layout(root, name, fields)
                 _sheet(root, name, fields, strings, issues)
+            elif name == "xl/workbook.xml":
+                for item in root.findall("{*}definedNames/{*}definedName"):
+                    if item.get("name") in ("_xlnm.Print_Area", "_xlnm.Print_Titles"):
+                        key = f"{name}/打印范围与标题/{item.get('localSheetId', '*')}/{item.get('name')}"
+                        fields[key] = _xml(item)
             fields[name] = _xml(root)
     if suffix == ".xlsx" and not any(n.startswith("xl/worksheets/") for n in names):
         raise ValueError("缺少工作表")
